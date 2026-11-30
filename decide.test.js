@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { decide } = require('./decide');
 
-const zeroDesire = { missing: 0.1, desire: 0.1, curiosity: 0.1, build: 0.1, fatigue: 0, unease: 0, sourceCoverage: 'full' };
+const zeroDesire = { missing: 0.1, desire: 0.1, curiosity: 0.1, build: 0.1, social: 0.1, unease: 0, sourceCoverage: 'full' };
 const dayTime = { isNight: false, isQiuqiuMoment: false };
 
 test('missing 轴过线、不在深夜、她不在场 → 主动开口', () => {
@@ -190,4 +190,26 @@ test('服务挂了优先于六轴，紧急行动', () => {
   assert.equal(decision.shouldAct, true);
   assert.equal(decision.actionType, 'service_alert');
   assert.equal(decision.urgency, 'urgent');
+});
+
+test('unease 轴过线、不在深夜、她不在场 → 触发 unease_check 惦记她', () => {
+  const decision = decide({
+    time: dayTime,
+    desire: { ...zeroDesire, unease: 0.55 },
+    presence: { ok: false },
+    state: { lastActionTime: new Date().toISOString() },
+  });
+  assert.equal(decision.shouldAct, true);
+  assert.equal(decision.actionType, 'unease_check');
+});
+
+test('social 轴过线、不在深夜、她不在场 → 触发 social_impulse 找朋友说话', () => {
+  const decision = decide({
+    time: dayTime,
+    desire: { ...zeroDesire, social: 0.70 },
+    presence: { ok: false },
+    state: { lastActionTime: new Date().toISOString() },
+  });
+  assert.equal(decision.shouldAct, true);
+  assert.equal(decision.actionType, 'social_impulse');
 });

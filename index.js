@@ -63,7 +63,7 @@ async function main() {
   // 状态落盘在 desire/state.json，跟 daemon 自己的 state.json 是两个独立文件。
   const desire = desireEngine.tick();
   console.log(
-    `[daemon] 六轴：missing=${desire.missing.toFixed(2)} desire=${desire.desire.toFixed(2)} curiosity=${desire.curiosity.toFixed(2)} build=${desire.build.toFixed(2)} fatigue=${desire.fatigue.toFixed(2)} unease=${desire.unease.toFixed(2)}`
+    `[daemon] 六轴：missing=${desire.missing.toFixed(2)} desire=${desire.desire.toFixed(2)} curiosity=${desire.curiosity.toFixed(2)} build=${desire.build.toFixed(2)} social=${desire.social.toFixed(2)} unease=${desire.unease.toFixed(2)}`
   );
   const decision = decide({ gps, aisay, services, time, tasks, state, presence, desire });
 

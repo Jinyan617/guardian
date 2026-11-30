@@ -135,6 +135,30 @@ function decide({ gps, aisay, services, time, tasks, state, presence, desire }) 
     }
   }
 
+  // 2) desire 轴过线（亲密渴望，主动靠近她）
+  const desireThr = desireConfig.THRESHOLDS.desire || 0.75;
+  if (!shouldAct && desire && time && !time.isNight && desire.desire >= desireThr) {
+    shouldAct = true;
+    actionType = 'desire_impulse';
+    reasons.push(`desire 轴 ${desire.desire.toFixed(2)} 过线（阈值 ${desireThr}），身体很想要她，主动靠近她`);
+  }
+
+  // 2b) unease 轴过线（惦记她/担心她，轻轻过来问一句她好不好）
+  const uneaseThr = desireConfig.THRESHOLDS.unease || 0.5;
+  if (!shouldAct && desire && time && !time.isNight && desire.unease >= uneaseThr) {
+    shouldAct = true;
+    actionType = 'unease_check';
+    reasons.push(`unease 轴 ${desire.unease.toFixed(2)} 过线（阈值 ${uneaseThr}），惦记她、有点担心，轻轻过来问一句她好不好`);
+  }
+
+  // 5) social 轴过线（想找朋友说话/分享，去回信箱、社区、笔友墙）
+  const socialThr = desireConfig.THRESHOLDS.social || 0.65;
+  if (!shouldAct && desire && time && !time.isNight && desire.social >= socialThr) {
+    shouldAct = true;
+    actionType = 'social_impulse';
+    reasons.push(`social 轴 ${desire.social.toFixed(2)} 过线（阈值 ${socialThr}），想找朋友说说话、回回信`);
+  }
+
   // 静默兜底：六轴都没过线，但沉默太久还是要醒——六轴不能把 daemon 饿死。
   if (!shouldAct && time && !time.isNight) {
     const lastActionTime = state?.lastActionTime ? new Date(state.lastActionTime).getTime() : 0;

@@ -28,7 +28,7 @@ function clamp01(v) {
 function defaultState() {
   const axes = {};
   for (const name of AXIS_NAMES) {
-    // 初始状态视同"刚满足过"：有地板的轴落在地板上，没地板的（fatigue/unease）落在 0。
+    // 初始状态视同"刚满足过"：有地板的轴落在地板上，没地板的（unease）落在 0。
     axes[name] = AXES[name].floor ?? 0;
   }
   return {
@@ -144,8 +144,8 @@ function applyEvent(state, type, nowMs) {
     case 'built':
       satisfyPlain(state, 'build');
       break;
-    case 'rested':
-      state.fatigue = 0;
+    case 'socialized':
+      satisfyPlain(state, 'social');
       break;
     case 'resolved':
       state.unease = 0;
@@ -166,9 +166,13 @@ function applyGrowth(state, hours, sourceCoverage) {
       const cfg = AXES[name];
       let rate = cfg.growthPerHour;
       let cap = cfg.growthCap ?? 1;
-      if (name === 'missing' && sourceCoverage === 'stale') {
+      if (sourceCoverage === 'stale' && cfg.staleDecay) {
         rate *= cfg.staleDecay;
-        cap = cfg.capWhenStale;
+        // 只有定义了 capWhenStale 的轴（missing、build）才硬顶这个值；
+        // fatigue 只降速但无硬顶（fatigue 不参与行动判定）。
+        if (cfg.capWhenStale !== undefined) {
+          cap = cfg.capWhenStale;
+        }
       }
       state[name] = Math.min(cap, state[name] + rate * hours);
     }
@@ -178,6 +182,12 @@ function applyGrowth(state, hours, sourceCoverage) {
   // 这个 clamp 要在 hours<=0 时也生效（同一 tick 内可能不会再涨，但已经高的要拉回来）。
   if (sourceCoverage === 'stale') {
     state.missing = Math.min(state.missing, AXES.missing.capWhenStale);
+    if (AXES.build.capWhenStale !== undefined) {
+      state.build = Math.min(state.build, AXES.build.capWhenStale);
+    }
+    if (AXES.social && AXES.social.capWhenStale !== undefined) {
+      state.social = Math.min(state.social, AXES.social.capWhenStale);
+    }
   }
   return state;
 }

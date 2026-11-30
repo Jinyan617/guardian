@@ -42,13 +42,13 @@ function hoursAgoIso(hours) {
 
 test.beforeEach(() => resetState());
 
-test('getState 初始值：有地板的轴落在地板上，fatigue/unease 落在 0', () => {
+test('getState 初始值：有地板的轴落在地板上，unease 落在 0', () => {
   const s = engine.getState();
   assert.equal(s.missing, AXES.missing.floor);
   assert.equal(s.desire, AXES.desire.floor);
   assert.equal(s.curiosity, AXES.curiosity.floor);
   assert.equal(s.build, AXES.build.floor);
-  assert.equal(s.fatigue, 0);
+  assert.equal(s.social, AXES.social.floor);
   assert.equal(s.unease, 0);
 });
 
@@ -123,10 +123,10 @@ test('curiosity/build 没有 refractory：每次事件都真降', () => {
   assert.ok(second.curiosity < first.curiosity, 'curiosity 没有不应期保护，连续两次都该降');
 });
 
-test('rested 把 fatigue 直接清零', () => {
-  writeRawState({ fatigue: 0.6 });
-  const after = engine.event('rested');
-  assert.equal(after.fatigue, 0);
+test('socialized 把 social 降一截（不过地板）', () => {
+  writeRawState({ social: 0.8 });
+  const after = engine.event('socialized');
+  assert.ok(Math.abs(after.social - (0.8 - AXES.social.satisfyDrop)) < 1e-9, `social 应降一截: ${after.social}`);
 });
 
 test('resolved 把 unease 直接清零', () => {
@@ -153,12 +153,12 @@ test('所有值 clamp 在 [0,1]', () => {
     desire: 1,
     curiosity: 1,
     build: 1,
-    fatigue: 1,
+    social: 1,
     unease: 1,
     lastUpdate: new Date(Date.now() - 1000 * 3600 * 1000).toISOString(),
   });
   const after = engine.tick();
-  for (const k of ['missing', 'desire', 'curiosity', 'build', 'fatigue', 'unease']) {
+  for (const k of ['missing', 'desire', 'curiosity', 'build', 'social', 'unease']) {
     assert.ok(after[k] <= 1 && after[k] >= 0, `${k} 应该在 [0,1] 内，实际 ${after[k]}`);
   }
 });
@@ -223,21 +223,40 @@ test('stale 时 tick()：missing 硬顶在 capWhenStale，够不着 decide.js �
   assert.ok(after.missing < config.THRESHOLDS.missing, 'capWhenStale 应该低于 decide.js 的 missing 过线阈值，不然这道闸白装了');
 });
 
-test('stale 不影响其它轴的涨速/硬顶（v1 每根轴独立，工单只对 missing 降级）', () => {
+test('stale 时 build/social 也降级，curiosity 不受影响（无 staleDecay 的轴正常涨）', () => {
   writeRawState({
     curiosity: 0.5,
     build: 0.2,
+    social: 0.2,
     lastSheSpokeAt: hoursAgoIso(config.STALE_AFTER_HOURS + 1),
     lastUpdate: hoursAgoIso(2),
   });
   const after = engine.tick();
   assert.equal(after.sourceCoverage, 'stale');
-  assert.equal(after.curiosity, Math.min(AXES.curiosity.growthCap, 0.5 + AXES.curiosity.growthPerHour * 2));
-  assert.equal(after.build, 0.2 + AXES.build.growthPerHour * 2);
+  // curiosity 没有 staleDecay → 正常涨速
+  assert.ok(Math.abs(after.curiosity - Math.min(AXES.curiosity.growthCap, 0.5 + AXES.curiosity.growthPerHour * 2)) < 0.001, `curiosity drift: ${after.curiosity}`);
+  // build staleDecay=0.5 → 涨速打五折
+  const expectedBuild = 0.2 + AXES.build.growthPerHour * AXES.build.staleDecay * 2;
+  assert.ok(Math.abs(after.build - expectedBuild) < 0.001, `build should grow at half rate: got ${after.build}, expected ${expectedBuild}`);
+  // social staleDecay=0.5 → 涨速打五折
+  const expectedSocial = 0.2 + AXES.social.growthPerHour * AXES.social.staleDecay * 2;
+  assert.ok(Math.abs(after.social - expectedSocial) < 0.001, `social should grow at half rate: got ${after.social}, expected ${expectedSocial}`);
+});
+
+test('stale 时 build 被硬顶在 capWhenStale 以下（已高于阈值的要拉回来）', () => {
+  writeRawState({
+    build: 0.95,
+    lastSheSpokeAt: hoursAgoIso(config.STALE_AFTER_HOURS + 1),
+    lastUpdate: hoursAgoIso(0.1),
+  });
+  const after = engine.tick();
+  assert.equal(after.sourceCoverage, 'stale');
+  assert.ok(after.build <= AXES.build.capWhenStale, `build should be clamped to ${AXES.build.capWhenStale}, got ${after.build}`);
+  assert.ok(after.build < config.THRESHOLDS.build, 'capWhenStale 应低于 build 过线阈值，不然这道闸白装了');
 });
 
 test('getTopAxes 按数值降序返回前 n 个，带 label', () => {
-  writeRawState({ missing: 0.72, desire: 0.2, curiosity: 0.65, build: 0.45, fatigue: 0.1, unease: 0.05 });
+  writeRawState({ missing: 0.72, desire: 0.2, curiosity: 0.65, build: 0.45, social: 0.1, unease: 0.05 });
   const top = engine.getTopAxes(3);
   assert.deepEqual(
     top.map((a) => a.name),
